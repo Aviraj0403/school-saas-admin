@@ -22,7 +22,7 @@ import {
   AlertCircle,
   Loader2,
 } from 'lucide-react';
-import { useStudentsList, useDeleteStudent } from '@/hooks/queries/useStudents';
+import { useStudentsList, useDeleteStudent, useStudentStats } from '@/hooks/queries/useStudents';
 import { resolveMediaUrl } from '@/lib/media';
 import Link from 'next/link';
 import { TanstackTable } from '@/components/TanstackTable';
@@ -100,6 +100,7 @@ export default function StudentsPage() {
     </div>
   );
 
+  const { data: stats } = useStudentStats();
   const studentsList = asList(data);
   const totalRecords = data?.meta?.total || data?.data?.meta?.total || 0;
   const pageCount =
@@ -198,24 +199,32 @@ export default function StudentsPage() {
           />
           <StatCard
             label="Active"
-            value={isPending ? '...' : studentsList.filter((s: any) => isStudentActive(s)).length}
+            value={
+              isPending
+                ? '...'
+                : (stats?.active ?? studentsList.filter((s: any) => isStudentActive(s)).length)
+            }
             icon={CheckCircle}
             gradientClass="from-emerald-500 to-teal-500"
             footerText="Currently active students"
           />
           <StatCard
             label="Suspended"
-            value={isPending ? '...' : studentsList.filter((s: any) => !isStudentActive(s)).length}
+            value={
+              isPending
+                ? '...'
+                : (stats?.inactive ?? studentsList.filter((s: any) => !isStudentActive(s)).length)
+            }
             icon={AlertTriangle}
             gradientClass="from-amber-500 to-orange-500"
             footerText="Inactive or suspended"
           />
           <StatCard
-            label="Newly Added"
-            value={isPending ? '...' : Math.min(totalRecords, 5)}
+            label="Classes"
+            value={isPending ? '...' : (stats?.byClass?.length ?? 0)}
             icon={UserPlus}
             gradientClass="from-purple-500 to-purple-600"
-            footerText="Recent enrollments"
+            footerText="Classes with active students"
           />
         </div>
 
@@ -305,7 +314,7 @@ export default function StudentsPage() {
                     >
                       <div className="flex items-center gap-3 border-b border-border p-4">
                         <div className="tone-indigo tone-chip flex size-11 shrink-0 items-center justify-center rounded-full text-sm font-semibold uppercase">
-                          {student.firstName ? student.firstName[0] : '?'}
+                          {(student.name || student.firstName || '?').charAt(0).toUpperCase()}
                           {student.lastName ? student.lastName[0] : ''}
                         </div>
                         <div className="flex min-w-0 flex-1 flex-col">

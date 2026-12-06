@@ -7,6 +7,7 @@ import {
   useDashboardStats,
   useActivityLog,
   useFeeCollectionTrend,
+  useHostelAnalytics,
 } from '@/hooks/queries/useAnalytics';
 import { StatCard } from '@/components/ui/StatCard';
 import PageBreadcrumb from '@/components/layout/PageBreadcrumb';
@@ -21,6 +22,8 @@ export default function AnalyticsPage() {
   const { data: stats, isPending: loadingStats } = useDashboardStats();
   const { data: logs, isPending: loadingLogs } = useActivityLog(page, limit);
   const { data: feeTrendData } = useFeeCollectionTrend();
+  const { data: hostelData } = useHostelAnalytics();
+  const hostels: any[] = hostelData?.hostelBreakdown ?? [];
 
   const chartData = feeTrendData || [];
   const maxVal =
@@ -138,26 +141,28 @@ export default function AnalyticsPage() {
             <h3 className="font-bold text-zinc-900 dark:text-zinc-100 text-base flex items-center gap-2">
               <Activity className="w-5 h-5 text-purple-500" /> Hostels Occupancy Rate
             </h3>
-            <div className="flex flex-col gap-6 mt-6 justify-center h-36 px-4">
-              <div className="flex flex-col gap-2">
-                <div className="flex justify-between text-xs font-bold text-zinc-500 uppercase tracking-wider">
-                  <span>Boys Hostel Block A</span>
-                  <span className="text-brand font-mono">88%</span>
+            <div className="mt-6 flex min-h-36 flex-col justify-center gap-6 px-4">
+              {hostels.length === 0 && (
+                <p className="text-sm text-muted-foreground">No hostel blocks set up yet.</p>
+              )}
+              {hostels.map((h: any) => (
+                <div key={h.id} className="flex flex-col gap-2">
+                  <div className="flex justify-between text-xs font-bold uppercase tracking-wider text-zinc-500">
+                    <span>
+                      {h.name} · {h.occupied}/{h.capacity} beds
+                    </span>
+                    <span className="font-mono text-brand">
+                      {Math.round(Number(h.occupancyPct))}%
+                    </span>
+                  </div>
+                  <div className="h-3 w-full overflow-hidden rounded-full bg-zinc-100 p-0.5 dark:bg-zinc-800">
+                    <div
+                      className="h-full rounded-full bg-brand"
+                      style={{ width: `${Math.min(100, Number(h.occupancyPct))}%` }}
+                    />
+                  </div>
                 </div>
-                <div className="w-full bg-zinc-100 dark:bg-zinc-800 h-3 rounded-full overflow-hidden p-0.5">
-                  <div className="bg-brand h-full rounded-full" style={{ width: '88%' }} />
-                </div>
-              </div>
-
-              <div className="flex flex-col gap-2">
-                <div className="flex justify-between text-xs font-bold text-zinc-500 uppercase tracking-wider">
-                  <span>Girls Hostel Block B</span>
-                  <span className="text-purple-500 font-mono">74%</span>
-                </div>
-                <div className="w-full bg-zinc-100 dark:bg-zinc-800 h-3 rounded-full overflow-hidden p-0.5">
-                  <div className="bg-purple-500 h-full rounded-full" style={{ width: '74%' }} />
-                </div>
-              </div>
+              ))}
             </div>
           </div>
         </div>

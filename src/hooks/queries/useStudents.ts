@@ -14,6 +14,16 @@ export function useStudentsList(page: number, limit: number, search?: string, cl
   });
 }
 
+export function useStudentStats() {
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  return useQuery({
+    queryKey: ['students', 'stats'],
+    queryFn: () => studentsService.getStats(),
+    enabled: isAuthenticated,
+    retry: false,
+  });
+}
+
 export function useStudentDetails(id: string) {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   return useQuery({

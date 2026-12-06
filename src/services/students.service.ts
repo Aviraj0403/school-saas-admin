@@ -3,6 +3,16 @@ import { Student, CreateStudentDto } from '@/types/api.types';
 
 // Backend ResponseInterceptor shape: { success, data: T[], meta: { total, page, limit, totalPages } }
 export const studentsService = {
+  getStats: async () => {
+    const r = await api.get('/students/stats');
+    return (r.data?.data ?? r.data) as {
+      total: number;
+      active: number;
+      inactive: number;
+      byClass: any[];
+    };
+  },
+
   getStudents: async (page = 1, limit = 10, search?: string, classId?: string) => {
     const params = new URLSearchParams({ page: page.toString(), limit: limit.toString() });
     if (search) params.append('search', search);

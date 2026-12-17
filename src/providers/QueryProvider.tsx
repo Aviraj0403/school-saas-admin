@@ -9,7 +9,9 @@ export default function QueryProvider({ children }: { children: React.ReactNode 
       new QueryClient({
         defaultOptions: {
           queries: {
-            staleTime: 60 * 1000, // 1 minute stale time by default
+            staleTime: 2 * 60 * 1000, // 2 minutes cached so back-and-forth navigation is instant
+            gcTime: 10 * 60 * 1000,
+            retry: 1,
             refetchOnWindowFocus: false, // Don't refetch on window focus by default
           },
         },

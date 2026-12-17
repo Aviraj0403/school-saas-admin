@@ -6,6 +6,7 @@ import { useParams, useRouter } from 'next/navigation';
 import DashboardLayout from '@/components/layout/DashboardLayout';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import { Dialog } from '@/components/ui/dialog';
 import { Trash2, Pencil, KeyRound } from 'lucide-react';
 import StudentEditDialog from '../StudentEditDialog';
 import { usePermissions } from '@/hooks/usePermissions';
@@ -28,13 +29,19 @@ export default function StudentDetailsPage() {
   const [activeTab, setActiveTab] = useState<
     'personal' | 'guardian' | 'ledger' | 'audit_logs' | 'facilities'
   >('personal');
-  const { data: student, isPending, isError } = useStudentDetails(id);
-  const { data: ledgerDuesData, isPending: loadingLedger } = useStudentDues(id);
-  const deleteMutation = useDeleteStudent();
-  const queryClient = useQueryClient();
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
-  const { can, isAdmin } = usePermissions();
+  const [confirmAction, setConfirmAction] = useState<
+    null | { kind: 'delete' } | { kind: 'reset'; target: 'student' | 'guardian' }
+  >(null);
+  const { can, isAdmin, hasModule } = usePermissions();
+  const hasFee = hasModule('fee');
+  const hasTransport = hasModule('transport');
+  const hasHostel = hasModule('hostel');
+  const { data: student, isPending, isError } = useStudentDetails(id);
+  const { data: ledgerDuesData, isPending: loadingLedger } = useStudentDues(hasFee ? id : '');
+  const deleteMutation = useDeleteStudent();
+  const queryClient = useQueryClient();
   const canEdit = can('student:update');
   const canDeleteStudent = can('student:delete');
   const activeUser = useAuthStore((s) => s.activeUser);
@@ -60,39 +67,36 @@ export default function StudentDetailsPage() {
       await studentsService.uploadPhoto(id, blob);
       await queryClient.invalidateQueries({ queryKey: ['students'] });
     } catch (err: any) {
-      window.dispatchEvent(
-        new CustomEvent('show-toast', {
-          detail: {
-            severity: 'error',
-            summary: 'Photo Upload Failed',
-            detail: err?.response?.data?.message || err?.message || 'Try a smaller image.',
-            life: 5000,
-          },
-        })
+      toast.error(
+        err?.response?.data?.message || err?.message || 'Photo upload failed. Try a smaller image.'
       );
     } finally {
       setUploadingPhoto(false);
     }
   };
 
-  const handleDelete = () => {
-    if (confirm('Soft-delete this student? Their records will be archived.')) {
+  const handleDelete = () => setConfirmAction({ kind: 'delete' });
+
+  const resetPassword = (kind: 'student' | 'guardian') =>
+    setConfirmAction({ kind: 'reset', target: kind });
+
+  const runConfirmedAction = async () => {
+    if (!confirmAction) return;
+    if (confirmAction.kind === 'delete') {
       deleteMutation.mutate(id, {
         onSuccess: () => {
+          setConfirmAction(null);
           toast.success('Student archived.');
           router.push('/students');
         },
         onError: (err) => toast.error(errorMessage(err, 'Could not delete student')),
       });
+      return;
     }
-  };
-
-  const resetPassword = async (kind: 'student' | 'guardian') => {
-    const label =
-      kind === 'student' ? "this student's portal password" : "the guardian's portal password";
-    if (!confirm(`Reset ${label} to the default temporary password?`)) return;
+    const target = confirmAction.target;
+    setConfirmAction(null);
     try {
-      const res = await studentsService.resetPassword(id, kind);
+      const res = await studentsService.resetPassword(id, target);
       toast.success(res?.message || 'Password reset.');
     } catch (err) {
       toast.error(errorMessage(err, 'Could not reset password'));
@@ -117,7 +121,7 @@ export default function StudentDetailsPage() {
     return (
       <DashboardLayout>
         <PageBreadcrumb title="Students Details" subtitle="Students" />
-        <div className="p-20 flex flex-col items-center justify-center gap-3 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-md max-w-4xl mx-auto mt-10">
+        <div className="p-16 flex flex-col items-center justify-center gap-3 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl mt-4">
           <div className="w-10 h-10 border-4 border-blue-600 border-t-transparent rounded-full animate-spin"></div>
           <span className="text-sm font-medium text-zinc-500">
             Loading student details profile...
@@ -131,7 +135,7 @@ export default function StudentDetailsPage() {
     return (
       <DashboardLayout>
         <PageBreadcrumb title="Students Details" subtitle="Students" />
-        <div className="p-12 text-center bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-md max-w-4xl mx-auto mt-10">
+        <div className="p-12 text-center bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl mt-4">
           <i className="pi pi-exclamation-triangle text-4xl text-rose-500 mb-3"></i>
           <p className="text-zinc-900 dark:text-zinc-200 font-bold text-lg">
             Failed to Load Profile
@@ -170,7 +174,7 @@ export default function StudentDetailsPage() {
         </div>
 
         {/* Profile Card Header */}
-        <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-md shadow-sm p-6 flex flex-col md:flex-row justify-between items-start md:items-center gap-6 relative overflow-hidden group">
+        <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl shadow-sm p-6 flex flex-col md:flex-row justify-between items-start md:items-center gap-6 relative overflow-hidden group">
           <div className="flex items-center gap-4 relative z-10">
             <label
               className={`group/photo relative ${canEditPhoto ? 'cursor-pointer' : ''}`}
@@ -220,7 +224,10 @@ export default function StudentDetailsPage() {
                 <span className="text-xs text-zinc-500 font-medium">
                   Class:{' '}
                   <span className="font-semibold text-blue-600 dark:text-blue-400">
-                    {student.className || 'Not Assigned'}
+                    {student.className ||
+                      (student.class
+                        ? `${student.class.name}${student.class.section ? ` - ${student.class.section}` : ''}`
+                        : 'Not Assigned')}
                   </span>
                 </span>
                 <span className="w-1.5 h-1.5 rounded-full bg-zinc-300 dark:bg-zinc-700 hidden sm:inline-block"></span>
@@ -279,34 +286,46 @@ export default function StudentDetailsPage() {
 
         <StudentEditDialog student={student} isOpen={editOpen} onClose={() => setEditOpen(false)} />
 
-        {/* Tab switch navigation */}
+        {/* Tab switch navigation (filtered by school's active modules) */}
         <div className="flex border-b border-zinc-200 dark:border-zinc-800 overflow-x-auto max-w-full">
           {[
-            { id: 'personal', label: 'Personal Profile', icon: 'pi-user' },
-            { id: 'guardian', label: 'Parent & Guardian Info', icon: 'pi-users' },
-            { id: 'facilities', label: 'Transport & Hostel', icon: 'pi-home' },
-            { id: 'ledger', label: 'Academic Fee Ledger', icon: 'pi-wallet' },
-            { id: 'audit_logs', label: 'Activity Logs', icon: 'pi-list' },
-          ].map((tb) => (
-            <button
-              key={tb.id}
-              onClick={() => setActiveTab(tb.id as any)}
-              className={`p-3 px-5 font-semibold text-xs uppercase tracking-wider transition-all border-b-2 -mb-[2px] flex items-center gap-1.5 whitespace-nowrap ${
-                activeTab === tb.id
-                  ? 'border-blue-600 text-blue-600 dark:border-blue-400 dark:text-blue-400'
-                  : 'border-transparent text-zinc-500 hover:text-zinc-700 dark:text-zinc-400 dark:hover:text-zinc-300'
-              }`}
-            >
-              <i className={`pi ${tb.icon} text-[10px]`}></i>
-              <span>{tb.label}</span>
-            </button>
-          ))}
+            { id: 'personal', label: 'Personal Profile', icon: 'pi-user', show: true },
+            { id: 'guardian', label: 'Parent & Guardian Info', icon: 'pi-users', show: true },
+            {
+              id: 'facilities',
+              label:
+                hasTransport && hasHostel
+                  ? 'Transport & Hostel'
+                  : hasTransport
+                    ? 'Transport'
+                    : 'Hostel',
+              icon: 'pi-home',
+              show: hasTransport || hasHostel,
+            },
+            { id: 'ledger', label: 'Academic Fee Ledger', icon: 'pi-wallet', show: hasFee },
+            { id: 'audit_logs', label: 'Activity Logs', icon: 'pi-list', show: true },
+          ]
+            .filter((tb) => tb.show)
+            .map((tb) => (
+              <button
+                key={tb.id}
+                onClick={() => setActiveTab(tb.id as any)}
+                className={`p-3 px-5 font-semibold text-xs uppercase tracking-wider transition-all border-b-2 -mb-[2px] flex items-center gap-1.5 whitespace-nowrap ${
+                  activeTab === tb.id
+                    ? 'border-blue-600 text-blue-600 dark:border-blue-400 dark:text-blue-400'
+                    : 'border-transparent text-zinc-500 hover:text-zinc-700 dark:text-zinc-400 dark:hover:text-zinc-300'
+                }`}
+              >
+                <i className={`pi ${tb.icon} text-[10px]`}></i>
+                <span>{tb.label}</span>
+              </button>
+            ))}
         </div>
 
         {/* Dynamic tab contents */}
         {activeTab === 'personal' && (
           <div className="shadow-sm border border-zinc-200 dark:border-zinc-800 rounded-2xl bg-white dark:bg-zinc-900 overflow-hidden">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-6 p-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-6 p-6">
               <div>
                 <label className="text-xs font-semibold uppercase tracking-wider text-zinc-500">
                   Date of Birth
@@ -349,12 +368,60 @@ export default function StudentDetailsPage() {
               </div>
               <div>
                 <label className="text-xs font-semibold uppercase tracking-wider text-zinc-500">
+                  Roll No
+                </label>
+                <p className="font-medium text-zinc-900 dark:text-zinc-200 mt-1">
+                  {student.rollNo || '—'}
+                </p>
+              </div>
+              <div>
+                <label className="text-xs font-semibold uppercase tracking-wider text-zinc-500">
+                  Admission Date
+                </label>
+                <p className="font-medium text-zinc-900 dark:text-zinc-200 mt-1">
+                  {student.admissionDate
+                    ? new Date(student.admissionDate).toLocaleDateString()
+                    : '—'}
+                </p>
+              </div>
+              <div>
+                <label className="text-xs font-semibold uppercase tracking-wider text-zinc-500">
+                  Nationality / Religion
+                </label>
+                <p className="font-medium text-zinc-900 dark:text-zinc-200 mt-1 capitalize">
+                  {[student.nationality, student.religion, student.category]
+                    .filter(Boolean)
+                    .join(' · ') || '—'}
+                </p>
+              </div>
+              <div>
+                <label className="text-xs font-semibold uppercase tracking-wider text-zinc-500">
                   Previous School Attended
                 </label>
                 <p className="font-medium text-zinc-900 dark:text-zinc-200 mt-1">
                   {student.previousSchool || '—'}
                 </p>
               </div>
+              {student.transferCertificateNo && (
+                <div>
+                  <label className="text-xs font-semibold uppercase tracking-wider text-zinc-500">
+                    Transfer Certificate No
+                  </label>
+                  <p className="font-medium font-mono text-zinc-900 dark:text-zinc-200 mt-1">
+                    {student.transferCertificateNo}
+                  </p>
+                </div>
+              )}
+              {Number(student.previousBalance) > 0 && (
+                <div>
+                  <label className="text-xs font-semibold uppercase tracking-wider text-zinc-500">
+                    Opening Balance
+                  </label>
+                  <p className="font-semibold text-amber-600 dark:text-amber-400 mt-1">
+                    ₹{Number(student.previousBalance).toLocaleString('en-IN')}
+                  </p>
+                </div>
+              )}
               <div className="md:col-span-2 border-t border-zinc-100 dark:border-zinc-800 pt-5">
                 <label className="text-xs font-semibold uppercase tracking-wider text-zinc-500">
                   Permanent Residential Address
@@ -371,7 +438,7 @@ export default function StudentDetailsPage() {
 
         {activeTab === 'guardian' && (
           <div className="shadow-sm border border-zinc-200 dark:border-zinc-800 rounded-2xl bg-white dark:bg-zinc-900 overflow-hidden">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-6 p-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-6 p-6">
               <div>
                 <label className="text-xs font-semibold uppercase tracking-wider text-zinc-500">
                   Parent / Guardian Name
@@ -409,7 +476,7 @@ export default function StudentDetailsPage() {
         )}
 
         {activeTab === 'ledger' && (
-          <div className="shadow-sm border border-zinc-200 dark:border-zinc-800 rounded-2xl bg-white dark:bg-zinc-900 overflow-hidden p-4">
+          <div className="shadow-sm border border-zinc-200 dark:border-zinc-800 rounded-2xl bg-white dark:bg-zinc-900 overflow-hidden p-6">
             <div className="flex flex-col gap-6">
               {/* Fees quick metrics */}
               <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
@@ -525,79 +592,83 @@ export default function StudentDetailsPage() {
           </div>
         )}
 
-        {activeTab === 'facilities' && (
+        {activeTab === 'facilities' && (hasTransport || hasHostel) && (
           <div className="shadow-sm border border-zinc-200 dark:border-zinc-800 rounded-2xl bg-white dark:bg-zinc-900 overflow-hidden">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-6 p-4">
-              <div className="border border-zinc-100 dark:border-zinc-800 rounded-lg p-4 bg-zinc-50 dark:bg-zinc-900/50">
-                <h3 className="text-xs font-bold text-zinc-400 uppercase tracking-wider mb-3">
-                  Transport Allocation
-                </h3>
-                {student.transport && student.transport.length > 0 ? (
-                  student.transport.map((t: any) => (
-                    <div key={t.id} className="flex flex-col gap-2">
-                      <div className="flex items-center gap-2">
-                        <i className="pi pi-car text-zinc-400"></i>{' '}
-                        <span className="font-medium text-zinc-900 dark:text-zinc-200">
-                          Route: {t.route?.name || 'N/A'}
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <i className="pi pi-map-marker text-zinc-400"></i>{' '}
-                        <span className="font-medium text-zinc-900 dark:text-zinc-200">
-                          Pickup: {t.pickupStop?.stopName || 'N/A'}
-                        </span>
-                      </div>
-                      {t.feeAmount && (
-                        <div className="text-xs text-zinc-500 mt-1 font-semibold text-blue-600">
-                          Fee: ₹{t.feeAmount}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-6 p-6">
+              {hasTransport && (
+                <div className="border border-zinc-100 dark:border-zinc-800 rounded-xl p-4 bg-zinc-50 dark:bg-zinc-900/50">
+                  <h3 className="text-xs font-bold text-zinc-400 uppercase tracking-wider mb-3">
+                    Transport Allocation
+                  </h3>
+                  {student.transport && student.transport.length > 0 ? (
+                    student.transport.map((t: any) => (
+                      <div key={t.id} className="flex flex-col gap-2">
+                        <div className="flex items-center gap-2">
+                          <i className="pi pi-car text-zinc-400"></i>{' '}
+                          <span className="font-medium text-zinc-900 dark:text-zinc-200">
+                            Route: {t.route?.name || 'N/A'}
+                          </span>
                         </div>
-                      )}
-                    </div>
-                  ))
-                ) : (
-                  <p className="text-sm font-medium text-zinc-500 italic mt-1">
-                    No transport allocated.
-                  </p>
-                )}
-              </div>
-              <div className="border border-zinc-100 dark:border-zinc-800 rounded-lg p-4 bg-zinc-50 dark:bg-zinc-900/50">
-                <h3 className="text-xs font-bold text-zinc-400 uppercase tracking-wider mb-3">
-                  Hostel Allocation
-                </h3>
-                {student.hostelBoarder && student.hostelBoarder.length > 0 ? (
-                  student.hostelBoarder.map((h: any) => (
-                    <div key={h.id} className="flex flex-col gap-2">
-                      <div className="flex items-center gap-2">
-                        <i className="pi pi-building text-zinc-400"></i>{' '}
-                        <span className="font-medium text-zinc-900 dark:text-zinc-200">
-                          Room: {h.room?.roomNumber || 'N/A'} ({h.room?.roomType || ''})
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <i className="pi pi-calendar text-zinc-400"></i>{' '}
-                        <span className="font-medium text-zinc-900 dark:text-zinc-200">
-                          Joined: {new Date(h.joinDate).toLocaleDateString()}
-                        </span>
-                      </div>
-                      {h.feeAmount && (
-                        <div className="text-xs text-zinc-500 mt-1 font-semibold text-blue-600">
-                          Fee: ₹{h.feeAmount}
+                        <div className="flex items-center gap-2">
+                          <i className="pi pi-map-marker text-zinc-400"></i>{' '}
+                          <span className="font-medium text-zinc-900 dark:text-zinc-200">
+                            Pickup: {t.pickupStop?.stopName || 'N/A'}
+                          </span>
                         </div>
-                      )}
-                    </div>
-                  ))
-                ) : (
-                  <p className="text-sm font-medium text-zinc-500 italic mt-1">
-                    No hostel allocated.
-                  </p>
-                )}
-              </div>
+                        {t.feeAmount && (
+                          <div className="text-xs text-zinc-500 mt-1 font-semibold text-blue-600">
+                            Fee: ₹{t.feeAmount}
+                          </div>
+                        )}
+                      </div>
+                    ))
+                  ) : (
+                    <p className="text-sm font-medium text-zinc-500 italic mt-1">
+                      No transport allocated.
+                    </p>
+                  )}
+                </div>
+              )}
+              {hasHostel && (
+                <div className="border border-zinc-100 dark:border-zinc-800 rounded-xl p-4 bg-zinc-50 dark:bg-zinc-900/50">
+                  <h3 className="text-xs font-bold text-zinc-400 uppercase tracking-wider mb-3">
+                    Hostel Allocation
+                  </h3>
+                  {student.hostelBoarder && student.hostelBoarder.length > 0 ? (
+                    student.hostelBoarder.map((h: any) => (
+                      <div key={h.id} className="flex flex-col gap-2">
+                        <div className="flex items-center gap-2">
+                          <i className="pi pi-building text-zinc-400"></i>{' '}
+                          <span className="font-medium text-zinc-900 dark:text-zinc-200">
+                            Room: {h.room?.roomNumber || 'N/A'} ({h.room?.roomType || ''})
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <i className="pi pi-calendar text-zinc-400"></i>{' '}
+                          <span className="font-medium text-zinc-900 dark:text-zinc-200">
+                            Joined: {new Date(h.joinDate).toLocaleDateString()}
+                          </span>
+                        </div>
+                        {h.feeAmount && (
+                          <div className="text-xs text-zinc-500 mt-1 font-semibold text-blue-600">
+                            Fee: ₹{h.feeAmount}
+                          </div>
+                        )}
+                      </div>
+                    ))
+                  ) : (
+                    <p className="text-sm font-medium text-zinc-500 italic mt-1">
+                      No hostel allocated.
+                    </p>
+                  )}
+                </div>
+              )}
             </div>
           </div>
         )}
 
         {activeTab === 'audit_logs' && (
-          <div className="shadow-sm border border-zinc-200 dark:border-zinc-800 rounded-2xl bg-white dark:bg-zinc-900 overflow-hidden p-4">
+          <div className="shadow-sm border border-zinc-200 dark:border-zinc-800 rounded-2xl bg-white dark:bg-zinc-900 overflow-hidden p-6">
             <div className="flex flex-col gap-4">
               <div className="flex justify-between items-center border-b border-zinc-100 dark:border-zinc-800 pb-3">
                 <h3 className="text-sm font-semibold text-zinc-900 dark:text-white">
@@ -655,6 +726,36 @@ export default function StudentDetailsPage() {
           </div>
         )}
       </div>
+
+      <Dialog
+        isOpen={!!confirmAction}
+        onClose={() => setConfirmAction(null)}
+        title={
+          confirmAction?.kind === 'delete'
+            ? 'Archive Student'
+            : confirmAction?.target === 'student'
+              ? 'Reset Student Password'
+              : 'Reset Parent Password'
+        }
+      >
+        <p className="text-sm text-zinc-600 dark:text-zinc-300">
+          {confirmAction?.kind === 'delete'
+            ? 'Soft-delete this student? Their historical records will be archived.'
+            : `Reset ${confirmAction?.target === 'student' ? "this student's" : "the guardian's"} portal password to the default temporary password?`}
+        </p>
+        <div className="mt-6 flex justify-end gap-3">
+          <Button variant="outline" onClick={() => setConfirmAction(null)}>
+            Cancel
+          </Button>
+          <Button
+            variant={confirmAction?.kind === 'delete' ? 'danger' : 'primary'}
+            onClick={runConfirmedAction}
+            isLoading={deleteMutation.isPending}
+          >
+            {confirmAction?.kind === 'delete' ? 'Archive' : 'Reset Password'}
+          </Button>
+        </div>
+      </Dialog>
     </DashboardLayout>
   );
 }

@@ -70,6 +70,6 @@ export function useGetMe() {
     queryKey: ['auth', 'me', activeTenant?.id ?? 'none'],
     queryFn: authService.getMe,
     enabled: isAuthenticated,
-    staleTime: 60 * 1000,
+    staleTime: 5 * 60 * 1000,
   });
 }

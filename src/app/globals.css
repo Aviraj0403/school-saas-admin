@@ -264,9 +264,18 @@ textarea:-webkit-autofill {
   animation: aurora 16s ease-in-out infinite;
 }
 
-/* Page content entrance — crisp, immediate transition without stagger lag */
+@keyframes page-smooth {
+  from {
+    opacity: 0.94;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* Gentle opacity settle — no opacity:0 blink or layout jump on navigation */
 .page-enter > * {
-  animation: slide-up-fade 0.15s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: page-smooth 0.12s ease-out both;
 }
 
 @media (prefers-reduced-motion: reduce) {

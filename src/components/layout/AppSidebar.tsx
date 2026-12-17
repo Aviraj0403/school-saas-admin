@@ -176,7 +176,31 @@ export default function AppSidebar({
   const { can } = usePermissions();
   const [expandedItems, setExpandedItems] = useState<string[]>([]);
 
-  if (!activeUser || !activeTenant) return null;
+  if (!activeUser) return null;
+
+  if (!activeTenant) {
+    return (
+      <aside
+        aria-label="Primary"
+        className={clsx(
+          'hidden lg:my-3 lg:ml-3 lg:flex lg:shrink-0 lg:flex-col',
+          collapsed ? 'lg:w-[72px]' : 'lg:w-[240px]'
+        )}
+      >
+        <div className="shell-panel rounded-shell flex min-h-0 flex-1 flex-col gap-3 p-4">
+          <div className="flex items-center gap-3">
+            <div className="size-10 shrink-0 animate-pulse rounded-2xl bg-muted" />
+            {!collapsed && <div className="h-4 w-28 animate-pulse rounded bg-muted" />}
+          </div>
+          <div className="mt-4 space-y-2.5">
+            {Array.from({ length: 8 }).map((_, i) => (
+              <div key={i} className="h-9 w-full animate-pulse rounded-xl bg-muted/70" />
+            ))}
+          </div>
+        </div>
+      </aside>
+    );
+  }
 
   const full = filterNavForUser(activeUser.role, activeTenant.activeModules, (m) =>
     can(`${m}:read`)

@@ -59,6 +59,7 @@ const STAFF: Role[] = [
   'clerk',
   'lab_assistant',
   'support_staff',
+  'driver',
 ];
 const FAMILY: Role[] = ['Parent', 'Student'];
 
@@ -98,6 +99,7 @@ export const navigationConfig: NavItem[] = [
       'clerk',
       'lab_assistant',
       'support_staff',
+      'driver',
       'Parent',
       'Student',
       'Warden',
@@ -395,7 +397,7 @@ export const navigationConfig: NavItem[] = [
     icon: 'Bus',
     path: '/transport',
     module: 'transport',
-    roles: [...ADMIN, 'Teacher'],
+    roles: [...ADMIN, 'Teacher', 'driver'],
     children: [
       {
         label: 'Vehicle Directory',
@@ -409,7 +411,7 @@ export const navigationConfig: NavItem[] = [
         icon: 'MapPin',
         path: '/transport/routes',
         module: 'transport',
-        roles: [...ADMIN, 'Teacher'],
+        roles: [...ADMIN, 'Teacher', 'driver'],
       },
     ],
   },
@@ -532,6 +534,7 @@ const SYSTEM_ROLES = new Set([
   'lab_assistant',
   'support_staff',
   'clerk',
+  'driver',
   'parent',
   'student',
 ]);

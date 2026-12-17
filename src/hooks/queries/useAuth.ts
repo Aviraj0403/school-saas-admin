@@ -1,25 +1,47 @@
-import { useMutation, useQuery } from '@tanstack/react-query';
-import { authService } from '@/services/auth.service';
-import { useAuthStore } from '@/store/useAuthStore';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { authService, LoginResponse } from '@/services/auth.service';
+import { MeContext, useAuthStore } from '@/store/useAuthStore';
 import { useTenantStore } from '@/store/useTenantStore';
 
 /**
- * Login = authenticate, then ask the server who we are. GET /auth/me is the single
- * source for tenant, effective modules, permissions and "my data" scope — the old
- * hard-coded module list is gone, so a school sees exactly what its plan includes.
+ * Login = authenticate, then ask the server who we are BEFORE flipping
+ * `isAuthenticated` to true so the sidebar, modules, and permissions are
+ * immediately available on the very first dashboard frame (no late pop-in).
  */
 export function useLogin() {
   const { setAuthData, setTenant, setContext } = useAuthStore();
+  const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: authService.login,
-    onSuccess: async (data) => {
+    mutationFn: async (credentials: {
+      email: string;
+      password: string;
+      type?: string;
+      schoolCode?: string;
+    }): Promise<{ data: LoginResponse; me: MeContext | null }> => {
+      const data = await authService.login(credentials);
+      if (typeof window !== 'undefined') {
+        localStorage.setItem('auth_token', data.accessToken);
+        if (data.refreshToken) {
+          localStorage.setItem('refresh_token', data.refreshToken);
+        }
+      }
+      let me: MeContext | null = null;
+      try {
+        me = await authService.getMe();
+      } catch {
+        me = null;
+      }
+      return { data, me };
+    },
+    onSuccess: ({ data, me }) => {
       setAuthData(data);
 
-      try {
-        const me = await authService.getMe();
-        if (me) setContext(me);
-      } catch {
+      if (me) {
+        setContext(me);
+        const tenantKey = me.tenant?.id ?? (data.user.isSuperAdmin ? 'superadmin' : 'none');
+        queryClient.setQueryData(['auth', 'me', tenantKey], me);
+      } else {
         // /me failed: fall back to the public tenant record resolved from the subdomain
         const resolved = useTenantStore.getState().tenant;
         if (data.user.tenantId) {

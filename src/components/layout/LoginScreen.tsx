@@ -101,8 +101,9 @@ export default function LoginScreen() {
     loginMutation.mutate(
       { email: identifier, password, schoolCode },
       {
-        onSuccess: () => {
-          if (pathname !== '/dashboard') router.replace('/dashboard');
+        onSuccess: ({ data }) => {
+          const dest = data.user.isSuperAdmin ? '/superadmin' : '/dashboard';
+          if (pathname !== dest) router.replace(dest);
         },
       }
     );

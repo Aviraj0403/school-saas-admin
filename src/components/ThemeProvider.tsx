@@ -23,8 +23,8 @@ export default function ThemeProvider({ children }: { children: React.ReactNode 
       subdomain = parts[0];
     }
 
-    // Only fetch if we have a subdomain — silently skip on bare domain
-    if (subdomain) {
+    // Only fetch if we have a subdomain and it isn't already loaded on activeTenant
+    if (subdomain && activeTenant?.subdomain !== subdomain) {
       fetchTenant(subdomain).catch(() => {
         // Non-fatal: theme just won't be applied
       });
